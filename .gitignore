@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.local/
+.local.backup-*/
+*.tsbuildinfo
+vite.config.d.ts
+vite.config.js
+qa-*.png
