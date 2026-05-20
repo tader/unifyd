@@ -18,6 +18,7 @@ import {
   Inbox,
   Layers3,
   Link2,
+  LogOut,
   Menu,
   MoreHorizontal,
   PanelRightClose,
@@ -459,8 +460,8 @@ function App() {
     setSessionTokenState(getSessionToken());
   }
 
-  async function handleLogin(userId: string, password: string) {
-    const user = await loginUser(userId, password);
+  async function handleLogin(identifier: string, password: string) {
+    const user = await loginUser(identifier, password);
     setUsers((current) => current.map((item) => (item.id === user.id ? user : item)));
     setActiveUser(user);
     setSessionTokenState(getSessionToken());
@@ -1084,15 +1085,14 @@ function AuthGate({
 }: {
   users: User[];
   onCreateUser: (name: string, password: string) => Promise<void>;
-  onLogin: (userId: string, password: string) => Promise<void>;
+  onLogin: (identifier: string, password: string) => Promise<void>;
 }) {
   const [name, setName] = useState("");
+  const [loginName, setLoginName] = useState("");
   const [password, setPassword] = useState("");
-  const [selectedUserId, setSelectedUserId] = useState(users[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const hasUsers = users.length > 0;
-  const selectedUser = users.find((user) => user.id === selectedUserId) ?? users[0];
 
   async function createFirstUser() {
     if (!name.trim() || !password) return;
@@ -1104,11 +1104,11 @@ function AuthGate({
   }
 
   async function login() {
-    if (!selectedUser || !password) return;
+    if (!loginName.trim() || !password) return;
     setBusy(true);
     setError("");
-    await onLogin(selectedUser.id, password)
-      .catch(() => setError("Password incorrect"))
+    await onLogin(loginName.trim(), password)
+      .catch(() => setError("Invalid username or password"))
       .finally(() => setBusy(false));
   }
 
@@ -1124,38 +1124,35 @@ function AuthGate({
         <h1>{hasUsers ? "Log in" : "Create first user"}</h1>
         <p>
           {hasUsers
-            ? "Enter password to load server-side sections, placements, tasks, and source settings."
+            ? "Enter username and password to load server-side sections, placements, tasks, and source settings."
             : "No user exists yet. Create one with password; current local triage state migrates into this user on first load."}
         </p>
 
         {hasUsers ? (
           <div className="auth-form">
-            <div className="user-list">
-              {users.map((user) => (
-                <button
-                  key={user.id}
-                  className={user.id === selectedUser?.id ? "selected" : ""}
-                  onClick={() => setSelectedUserId(user.id)}
-                >
-                  <Circle size={16} />
-                  {user.name}
-                  <span>{user.hasPassword ? new Date(user.createdAt).toLocaleDateString() : "Set password"}</span>
-                </button>
-              ))}
-            </div>
+            <label>
+              Username
+              <input
+                autoComplete="username"
+                value={loginName}
+                onChange={(event) => setLoginName(event.target.value)}
+                placeholder="Username or email"
+              />
+            </label>
             <label>
               Password
               <input
                 type="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder={selectedUser?.hasPassword ? "Password" : "Set password"}
+                placeholder="Password"
               />
             </label>
             {error ? <p className="auth-error">{error}</p> : null}
-            <button className="primary-button" onClick={login} disabled={busy || !selectedUser || !password}>
+            <button className="primary-button" onClick={login} disabled={busy || !loginName.trim() || !password}>
               <ShieldCheck size={17} />
-              {selectedUser?.hasPassword ? "Log in" : "Set password"}
+              Log in
             </button>
           </div>
         ) : (
@@ -1368,11 +1365,15 @@ function Sidebar({
           <strong>{activeUser?.name ?? "No user"}</strong>
             <span>{activeUser?.username ?? activeUser?.email ?? activeUser?.name ?? "No user"} · {syncState}</span>
           </div>
+          <ChevronDown className="profile-menu-cue" size={16} />
         </summary>
         <div className="profile-menu-panel">
           <button onClick={onOpenAccount}>Account</button>
           <button onClick={onOpenSettings}>Settings</button>
-          <button onClick={onLogout}>Log out</button>
+          <button className="logout-row" onClick={onLogout}>
+            <LogOut size={15} />
+            Log out
+          </button>
         </div>
       </details>
     </aside>

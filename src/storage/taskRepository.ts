@@ -35,7 +35,7 @@ export async function loadUsers(): Promise<User[]> {
   const response = await fetch("/api/users");
   if (!response.ok) throw new Error("User load failed");
   const payload = await response.json();
-  return payload.users ?? [];
+  return payload.hasUsers ? [{ id: "__hidden__", name: "", createdAt: "", hasPassword: true }] : [];
 }
 
 export async function loadCurrentSession(): Promise<User | undefined> {
@@ -64,11 +64,11 @@ export async function createUser(name: string, password: string): Promise<User> 
   return payload.user;
 }
 
-export async function loginUser(userId: string, password: string): Promise<User> {
+export async function loginUser(identifier: string, password: string): Promise<User> {
   const response = await fetch("/api/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId, password }),
+    body: JSON.stringify({ identifier, password }),
   });
   if (!response.ok) throw new Error("Login failed");
   const payload = await response.json();

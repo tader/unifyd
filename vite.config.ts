@@ -113,7 +113,7 @@ function apiProxyPlugin() {
         try {
           if (request.method === "GET") {
             const users = await readUsers();
-            sendJson(response, 200, { users: users.map(safeUser), hasUsers: users.length > 0 });
+            sendJson(response, 200, { hasUsers: users.length > 0 });
             return;
           }
 
@@ -145,15 +145,17 @@ function apiProxyPlugin() {
 
         try {
           const body = await readJsonBody(request);
-          const userId = requireString(body.userId);
+          const identifier = requireString(body.identifier ?? body.userId).toLowerCase();
           const password = requireString(body.password);
-          if (!userId || !password) {
+          if (!identifier || !password) {
             sendJson(response, 400, { error: "Missing credentials" });
             return;
           }
 
           const users = await readUsers();
-          const index = users.findIndex((user) => user.id === userId);
+          const index = users.findIndex((user) =>
+            [user.username, user.email, user.name, user.id].some((value) => value?.toLowerCase() === identifier),
+          );
           if (index === -1) {
             sendJson(response, 401, { error: "Invalid credentials" });
             return;
