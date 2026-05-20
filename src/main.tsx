@@ -1361,8 +1361,8 @@ function Sidebar({
       <details className="profile-menu">
         <summary className="profile">
           <Avatar user={activeUser} />
-          <div>
-          <strong>{activeUser?.name ?? "No user"}</strong>
+          <div className="profile-identity">
+            <strong>{activeUser?.name ?? "No user"}</strong>
             <span>{activeUser?.username ?? activeUser?.email ?? activeUser?.name ?? "No user"} · {syncState}</span>
           </div>
           <ChevronDown className="profile-menu-cue" size={16} />

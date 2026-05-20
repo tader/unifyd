@@ -72,40 +72,11 @@ function syncTimeoutMs() {
   return Number.isFinite(value) && value > 0 ? value : 30000;
 }
 
-function syncDebugEnabled() {
-  return process.env.SYNC_DEBUG === "1" || process.env.SYNC_DEBUG === "true";
-}
-
-function logSync(message: string, details?: Record<string, unknown>) {
-  if (!syncDebugEnabled()) return;
-  console.log(`[sync] ${message}`, details ? JSON.stringify(details) : "");
-}
-
-function errorDetails(error: unknown): Record<string, unknown> {
-  if (!(error instanceof Error)) return { message: String(error) };
-  const cause = error.cause as Record<string, unknown> | undefined;
-  return {
-    name: error.name,
-    message: error.message,
-    causeName: cause?.name,
-    causeMessage: cause?.message,
-    code: cause?.code,
-    errno: cause?.errno,
-    syscall: cause?.syscall,
-    hostname: cause?.hostname,
-    address: cause?.address,
-    port: cause?.port,
-  };
-}
-
 function syncError(error: unknown, label: string) {
   if (error instanceof Error && error.name === "TimeoutError") {
     return `${label} timed out after ${syncTimeoutMs()}ms`;
   }
-  const details = errorDetails(error);
-  const cause = [details.code, details.causeMessage].filter(Boolean).join(": ");
-  const message = error instanceof Error ? error.message : label;
-  return cause ? `${message} (${cause})` : message;
+  return error instanceof Error ? error.message : label;
 }
 
 async function getConnection(connectionId: unknown, userId: string) {
@@ -127,40 +98,6 @@ function apiProxyPlugin() {
     configureServer(server) {
       server.middlewares.use("/api/health", async (_request, response) => {
         sendJson(response, 200, { ok: true, app: "Unifyd" });
-      });
-
-      server.middlewares.use("/api/debug/network", async (request, response) => {
-        if (request.method !== "GET") {
-          sendJson(response, 405, { error: "Method not allowed" });
-          return;
-        }
-
-        try {
-          const user = await getAuthenticatedUser(request);
-          if (!user) {
-            sendJson(response, 401, { error: "Invalid session" });
-            return;
-          }
-
-          const targets = ["https://api.todoist.com", "https://api.atlassian.com"];
-          const results = await Promise.all(
-            targets.map(async (url) => {
-              const startedAt = Date.now();
-              try {
-                const result = await fetch(url, {
-                  method: "HEAD",
-                  signal: AbortSignal.timeout(syncTimeoutMs()),
-                });
-                return { url, ok: true, status: result.status, ms: Date.now() - startedAt };
-              } catch (error) {
-                return { url, ok: false, ms: Date.now() - startedAt, error: syncError(error, "Network check failed"), details: errorDetails(error) };
-              }
-            }),
-          );
-          sendJson(response, 200, { results });
-        } catch (error) {
-          sendJson(response, 500, { error: syncError(error, "Network debug failed"), details: errorDetails(error) });
-        }
       });
 
       server.middlewares.use("/api/users", async (request, response) => {
@@ -441,7 +378,6 @@ function apiProxyPlugin() {
             return;
           }
 
-          logSync("todoist sync start", { connectionId: connection?.id, timeoutMs });
           do {
             const url = new URL("https://api.todoist.com/api/v1/tasks/filter");
             url.searchParams.set("query", "all");
@@ -455,8 +391,6 @@ function apiProxyPlugin() {
               signal: AbortSignal.timeout(timeoutMs),
             });
 
-            logSync("todoist sync response", { connectionId: connection?.id, status: apiResponse.status });
-
             if (!apiResponse.ok) {
               sendJson(response, apiResponse.status, { error: `Todoist sync failed (${apiResponse.status})` });
               return;
@@ -467,11 +401,9 @@ function apiProxyPlugin() {
             cursor = page.next_cursor;
           } while (cursor);
 
-          logSync("todoist sync complete", { connectionId: connection?.id, count: results.length });
           sendJson(response, 200, { tasks: results });
         } catch (error) {
           const message = syncError(error, "Todoist sync failed");
-          logSync("todoist sync error", { error: message, details: errorDetails(error) });
           sendJson(response, 500, { error: message });
         }
       });
@@ -552,7 +484,6 @@ function apiProxyPlugin() {
           }
 
           const authHeader = `Basic ${Buffer.from(`${email}:${apiToken}`).toString("base64")}`;
-          logSync("jira auth start", { connectionId: connection?.id, siteUrl, timeoutMs });
           const authResponse = await fetch(`${siteUrl}/rest/api/3/myself`, {
             headers: {
               Accept: "application/json",
@@ -561,15 +492,12 @@ function apiProxyPlugin() {
             signal: AbortSignal.timeout(timeoutMs),
           });
 
-          logSync("jira auth response", { connectionId: connection?.id, status: authResponse.status });
-
           if (!authResponse.ok) {
             sendJson(response, authResponse.status, { error: `Jira credentials rejected (${authResponse.status})` });
             return;
           }
 
           while (!isLast) {
-            logSync("jira page start", { connectionId: connection?.id, nextPageToken: Boolean(nextPageToken) });
             const apiResponse = await fetch(`${siteUrl}/rest/api/3/search/jql`, {
               method: "POST",
               headers: {
@@ -586,8 +514,6 @@ function apiProxyPlugin() {
               signal: AbortSignal.timeout(timeoutMs),
             });
 
-            logSync("jira page response", { connectionId: connection?.id, status: apiResponse.status });
-
             if (!apiResponse.ok) {
               sendJson(response, apiResponse.status, { error: `Jira sync failed (${apiResponse.status})` });
               return;
@@ -595,16 +521,13 @@ function apiProxyPlugin() {
 
             const page = await apiResponse.json();
             issues.push(...(page.issues ?? []));
-            logSync("jira page parsed", { connectionId: connection?.id, pageCount: page.issues?.length ?? 0, totalCount: issues.length });
             isLast = page.isLast ?? !page.nextPageToken;
             nextPageToken = page.nextPageToken;
           }
 
-          logSync("jira sync complete", { connectionId: connection?.id, count: issues.length });
           sendJson(response, 200, { issues });
         } catch (error) {
           const message = syncError(error, "Jira sync failed");
-          logSync("jira sync error", { error: message, details: errorDetails(error) });
           sendJson(response, 500, { error: message });
         }
       });

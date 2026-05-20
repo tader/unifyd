@@ -525,7 +525,7 @@ button {
   object-fit: cover;
 }
 
-.profile div:last-child {
+.profile-identity {
   display: grid;
   gap: 3px;
   min-width: 0;
