@@ -57,6 +57,16 @@ function allowedHostsFromEnv() {
     .filter(Boolean);
 }
 
+function corsFromEnv() {
+  const value = process.env.VITE_CORS_ORIGIN?.trim();
+  if (!value) return undefined;
+  if (value === "*") return true;
+  return value
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
 async function getConnection(connectionId: unknown, userId: string) {
   const connections = await readSourceConnections(userId);
   return connections.find((connection) => connection.id === connectionId);
@@ -74,6 +84,10 @@ function apiProxyPlugin() {
   return {
     name: "unifytasks-api-proxy",
     configureServer(server) {
+      server.middlewares.use("/api/health", async (_request, response) => {
+        sendJson(response, 200, { ok: true, app: "Unifyd" });
+      });
+
       server.middlewares.use("/api/users", async (request, response) => {
         try {
           if (request.method === "GET") {
@@ -608,6 +622,7 @@ function apiProxyPlugin() {
 export default defineConfig({
   server: {
     allowedHosts: allowedHostsFromEnv(),
+    cors: corsFromEnv(),
   },
   plugins: [react(), apiProxyPlugin()],
 });
