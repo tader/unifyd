@@ -81,11 +81,31 @@ function logSync(message: string, details?: Record<string, unknown>) {
   console.log(`[sync] ${message}`, details ? JSON.stringify(details) : "");
 }
 
+function errorDetails(error: unknown): Record<string, unknown> {
+  if (!(error instanceof Error)) return { message: String(error) };
+  const cause = error.cause as Record<string, unknown> | undefined;
+  return {
+    name: error.name,
+    message: error.message,
+    causeName: cause?.name,
+    causeMessage: cause?.message,
+    code: cause?.code,
+    errno: cause?.errno,
+    syscall: cause?.syscall,
+    hostname: cause?.hostname,
+    address: cause?.address,
+    port: cause?.port,
+  };
+}
+
 function syncError(error: unknown, label: string) {
   if (error instanceof Error && error.name === "TimeoutError") {
     return `${label} timed out after ${syncTimeoutMs()}ms`;
   }
-  return error instanceof Error ? error.message : label;
+  const details = errorDetails(error);
+  const cause = [details.code, details.causeMessage].filter(Boolean).join(": ");
+  const message = error instanceof Error ? error.message : label;
+  return cause ? `${message} (${cause})` : message;
 }
 
 async function getConnection(connectionId: unknown, userId: string) {
@@ -107,6 +127,40 @@ function apiProxyPlugin() {
     configureServer(server) {
       server.middlewares.use("/api/health", async (_request, response) => {
         sendJson(response, 200, { ok: true, app: "Unifyd" });
+      });
+
+      server.middlewares.use("/api/debug/network", async (request, response) => {
+        if (request.method !== "GET") {
+          sendJson(response, 405, { error: "Method not allowed" });
+          return;
+        }
+
+        try {
+          const user = await getAuthenticatedUser(request);
+          if (!user) {
+            sendJson(response, 401, { error: "Invalid session" });
+            return;
+          }
+
+          const targets = ["https://api.todoist.com", "https://api.atlassian.com"];
+          const results = await Promise.all(
+            targets.map(async (url) => {
+              const startedAt = Date.now();
+              try {
+                const result = await fetch(url, {
+                  method: "HEAD",
+                  signal: AbortSignal.timeout(syncTimeoutMs()),
+                });
+                return { url, ok: true, status: result.status, ms: Date.now() - startedAt };
+              } catch (error) {
+                return { url, ok: false, ms: Date.now() - startedAt, error: syncError(error, "Network check failed"), details: errorDetails(error) };
+              }
+            }),
+          );
+          sendJson(response, 200, { results });
+        } catch (error) {
+          sendJson(response, 500, { error: syncError(error, "Network debug failed"), details: errorDetails(error) });
+        }
       });
 
       server.middlewares.use("/api/users", async (request, response) => {
@@ -417,7 +471,7 @@ function apiProxyPlugin() {
           sendJson(response, 200, { tasks: results });
         } catch (error) {
           const message = syncError(error, "Todoist sync failed");
-          logSync("todoist sync error", { error: message });
+          logSync("todoist sync error", { error: message, details: errorDetails(error) });
           sendJson(response, 500, { error: message });
         }
       });
@@ -550,7 +604,7 @@ function apiProxyPlugin() {
           sendJson(response, 200, { issues });
         } catch (error) {
           const message = syncError(error, "Jira sync failed");
-          logSync("jira sync error", { error: message });
+          logSync("jira sync error", { error: message, details: errorDetails(error) });
           sendJson(response, 500, { error: message });
         }
       });

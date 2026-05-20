@@ -8,6 +8,7 @@ services:
       VITE_CORS_ORIGIN: "${VITE_CORS_ORIGIN:-}"
       SYNC_DEBUG: "${SYNC_DEBUG:-1}"
       SYNC_TIMEOUT_MS: "${SYNC_TIMEOUT_MS:-30000}"
+      NODE_OPTIONS: "${NODE_OPTIONS:---dns-result-order=ipv4first}"
     volumes:
       - unifyd-data:/app/.local
     restart: unless-stopped
