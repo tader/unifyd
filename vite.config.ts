@@ -67,6 +67,27 @@ function corsFromEnv() {
     .filter(Boolean);
 }
 
+function syncTimeoutMs() {
+  const value = Number(process.env.SYNC_TIMEOUT_MS ?? 30000);
+  return Number.isFinite(value) && value > 0 ? value : 30000;
+}
+
+function syncDebugEnabled() {
+  return process.env.SYNC_DEBUG === "1" || process.env.SYNC_DEBUG === "true";
+}
+
+function logSync(message: string, details?: Record<string, unknown>) {
+  if (!syncDebugEnabled()) return;
+  console.log(`[sync] ${message}`, details ? JSON.stringify(details) : "");
+}
+
+function syncError(error: unknown, label: string) {
+  if (error instanceof Error && error.name === "TimeoutError") {
+    return `${label} timed out after ${syncTimeoutMs()}ms`;
+  }
+  return error instanceof Error ? error.message : label;
+}
+
 async function getConnection(connectionId: unknown, userId: string) {
   const connections = await readSourceConnections(userId);
   return connections.find((connection) => connection.id === connectionId);
@@ -357,12 +378,14 @@ function apiProxyPlugin() {
           const token = requireString(body.token ?? connection?.settings.token);
           const results = [];
           let cursor: string | null | undefined;
+          const timeoutMs = syncTimeoutMs();
 
           if (!token) {
             sendJson(response, 400, { error: "Missing Todoist token" });
             return;
           }
 
+          logSync("todoist sync start", { connectionId: connection?.id, timeoutMs });
           do {
             const url = new URL("https://api.todoist.com/api/v1/tasks/filter");
             url.searchParams.set("query", "all");
@@ -373,8 +396,10 @@ function apiProxyPlugin() {
               headers: {
                 Authorization: `Bearer ${token}`,
               },
-              signal: AbortSignal.timeout(10000),
+              signal: AbortSignal.timeout(timeoutMs),
             });
+
+            logSync("todoist sync response", { connectionId: connection?.id, status: apiResponse.status });
 
             if (!apiResponse.ok) {
               sendJson(response, apiResponse.status, { error: `Todoist sync failed (${apiResponse.status})` });
@@ -386,9 +411,12 @@ function apiProxyPlugin() {
             cursor = page.next_cursor;
           } while (cursor);
 
+          logSync("todoist sync complete", { connectionId: connection?.id, count: results.length });
           sendJson(response, 200, { tasks: results });
         } catch (error) {
-          sendJson(response, 500, { error: error instanceof Error ? error.message : "Todoist sync failed" });
+          const message = syncError(error, "Todoist sync failed");
+          logSync("todoist sync error", { error: message });
+          sendJson(response, 500, { error: message });
         }
       });
 
@@ -460,6 +488,7 @@ function apiProxyPlugin() {
           const issues = [];
           let nextPageToken: string | undefined;
           let isLast = false;
+          const timeoutMs = syncTimeoutMs();
 
           if (!siteUrl || !email || !apiToken) {
             sendJson(response, 400, { error: "Missing Jira credentials" });
@@ -467,13 +496,16 @@ function apiProxyPlugin() {
           }
 
           const authHeader = `Basic ${Buffer.from(`${email}:${apiToken}`).toString("base64")}`;
+          logSync("jira auth start", { connectionId: connection?.id, siteUrl, timeoutMs });
           const authResponse = await fetch(`${siteUrl}/rest/api/3/myself`, {
             headers: {
               Accept: "application/json",
               Authorization: authHeader,
             },
-            signal: AbortSignal.timeout(10000),
+            signal: AbortSignal.timeout(timeoutMs),
           });
+
+          logSync("jira auth response", { connectionId: connection?.id, status: authResponse.status });
 
           if (!authResponse.ok) {
             sendJson(response, authResponse.status, { error: `Jira credentials rejected (${authResponse.status})` });
@@ -481,6 +513,7 @@ function apiProxyPlugin() {
           }
 
           while (!isLast) {
+            logSync("jira page start", { connectionId: connection?.id, nextPageToken: Boolean(nextPageToken) });
             const apiResponse = await fetch(`${siteUrl}/rest/api/3/search/jql`, {
               method: "POST",
               headers: {
@@ -494,8 +527,10 @@ function apiProxyPlugin() {
                 maxResults: 100,
                 nextPageToken,
               }),
-              signal: AbortSignal.timeout(10000),
+              signal: AbortSignal.timeout(timeoutMs),
             });
+
+            logSync("jira page response", { connectionId: connection?.id, status: apiResponse.status });
 
             if (!apiResponse.ok) {
               sendJson(response, apiResponse.status, { error: `Jira sync failed (${apiResponse.status})` });
@@ -504,13 +539,17 @@ function apiProxyPlugin() {
 
             const page = await apiResponse.json();
             issues.push(...(page.issues ?? []));
+            logSync("jira page parsed", { connectionId: connection?.id, pageCount: page.issues?.length ?? 0, totalCount: issues.length });
             isLast = page.isLast ?? !page.nextPageToken;
             nextPageToken = page.nextPageToken;
           }
 
+          logSync("jira sync complete", { connectionId: connection?.id, count: issues.length });
           sendJson(response, 200, { issues });
         } catch (error) {
-          sendJson(response, 500, { error: error instanceof Error ? error.message : "Jira sync failed" });
+          const message = syncError(error, "Jira sync failed");
+          logSync("jira sync error", { error: message });
+          sendJson(response, 500, { error: message });
         }
       });
 

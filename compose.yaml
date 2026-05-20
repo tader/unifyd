@@ -6,6 +6,8 @@ services:
     environment:
       VITE_ALLOWED_HOSTS: "${VITE_ALLOWED_HOSTS:-}"
       VITE_CORS_ORIGIN: "${VITE_CORS_ORIGIN:-}"
+      SYNC_DEBUG: "${SYNC_DEBUG:-1}"
+      SYNC_TIMEOUT_MS: "${SYNC_TIMEOUT_MS:-30000}"
     volumes:
       - unifyd-data:/app/.local
     restart: unless-stopped

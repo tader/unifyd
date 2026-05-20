@@ -39,6 +39,7 @@ import { taskPlugins } from "./plugins";
 import {
   createUser,
   exportBackup,
+  clearSessionToken,
   getSessionToken,
   loadCurrentSession,
   loadLocalSnapshot,
@@ -557,6 +558,13 @@ function App() {
     savePreferences(nextPreferences).catch(() => setSyncState("Preference save failed"));
   }
 
+  function logout() {
+    clearSessionToken();
+    setSessionTokenState("");
+    setActiveUser(undefined);
+    setHasLoaded(false);
+  }
+
   function applySnapshot(snapshot: AppSnapshot) {
     setTasks(snapshot.tasks.map(normalizeTaskState));
     setSections(snapshot.sections);
@@ -885,6 +893,7 @@ function App() {
         activeUser={activeUser}
         onOpenAccount={() => setIsAccountOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onLogout={logout}
         activeSectionId={activeSectionId}
         onOpenSources={() => {
           setActiveView("sources");
@@ -1197,6 +1206,7 @@ function Sidebar({
   activeUser,
   onOpenAccount,
   onOpenSettings,
+  onLogout,
   activeSectionId,
   onOpenSources,
   onOpenDiary,
@@ -1228,6 +1238,7 @@ function Sidebar({
   activeUser?: User;
   onOpenAccount: () => void;
   onOpenSettings: () => void;
+  onLogout: () => void;
   activeSectionId: SectionId;
   onOpenSources: () => void;
   onOpenDiary: () => void;
@@ -1361,6 +1372,7 @@ function Sidebar({
         <div className="profile-menu-panel">
           <button onClick={onOpenAccount}>Account</button>
           <button onClick={onOpenSettings}>Settings</button>
+          <button onClick={onLogout}>Log out</button>
         </div>
       </details>
     </aside>
