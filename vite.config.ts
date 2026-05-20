@@ -47,6 +47,16 @@ function normalizeSiteUrl(siteUrl: string) {
   return siteUrl.replace(/\/+$/, "");
 }
 
+function allowedHostsFromEnv() {
+  const value = process.env.VITE_ALLOWED_HOSTS?.trim();
+  if (!value) return undefined;
+  if (value === "*") return true;
+  return value
+    .split(",")
+    .map((host) => host.trim())
+    .filter(Boolean);
+}
+
 async function getConnection(connectionId: unknown, userId: string) {
   const connections = await readSourceConnections(userId);
   return connections.find((connection) => connection.id === connectionId);
@@ -596,5 +606,8 @@ function apiProxyPlugin() {
 }
 
 export default defineConfig({
+  server: {
+    allowedHosts: allowedHostsFromEnv(),
+  },
   plugins: [react(), apiProxyPlugin()],
 });

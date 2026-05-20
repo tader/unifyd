@@ -580,7 +580,7 @@ function App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `unifytasks-backup-${todayKey()}.json`;
+    link.download = `unifyd-backup-${todayKey()}.json`;
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -1110,7 +1110,7 @@ function AuthGate({
           <div className="brand-mark">
             <Layers3 size={23} />
           </div>
-          <strong>UnifyTasks</strong>
+          <strong>Unifyd</strong>
         </div>
         <h1>{hasUsers ? "Log in" : "Create first user"}</h1>
         <p>
@@ -1251,7 +1251,7 @@ function Sidebar({
         <div className="brand-mark">
           <Layers3 size={23} />
         </div>
-        <strong>UnifyTasks</strong>
+        <strong>Unifyd</strong>
       </div>
       <nav className="side-nav">
         <button className="nav-item active" onClick={onOpenDiary}>

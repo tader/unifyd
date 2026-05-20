@@ -1,11 +1,11 @@
 services:
-  unifytasks:
+  unifyd:
     build: .
     ports:
       - "5173:5173"
     volumes:
-      - unifytasks-data:/app/.local
+      - unifyd-data:/app/.local
     restart: unless-stopped
 
 volumes:
-  unifytasks-data:
+  unifyd-data:
