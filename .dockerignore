@@ -1,0 +1,8 @@
+.git
+.local
+.local.backup-*
+dist
+node_modules
+*.tsbuildinfo
+npm-debug.log*
+Dockerfile
